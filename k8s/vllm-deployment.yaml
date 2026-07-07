@@ -1,0 +1,67 @@
+# Pattern A workload: vLLM pinned to the GPU node, reachable inside the
+# cluster at http://vllm.default.svc:8000/v1 (OpenAI-compatible API).
+# Change MODEL to whatever fits your GPU's VRAM.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  labels:
+    app: vllm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm
+    spec:
+      nodeSelector:
+        accelerator: nvidia
+      tolerations:
+        - key: gpu
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:latest
+          args:
+            - "--model"
+            - "$(MODEL)"
+          env:
+            - name: MODEL
+              value: "Qwen/Qwen2.5-3B-Instruct"
+          ports:
+            - containerPort: 8000
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+          # Model weights are large; without this the pod re-downloads them
+          # on every restart.
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 60
+            periodSeconds: 10
+      volumes:
+        - name: hf-cache
+          hostPath:
+            path: /var/cache/huggingface
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+spec:
+  selector:
+    app: vllm
+  ports:
+    - port: 8000
+      targetPort: 8000

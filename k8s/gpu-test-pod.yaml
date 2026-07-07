@@ -1,0 +1,22 @@
+# Smoke test: runs nvidia-smi on the GPU node and exits.
+# kubectl apply -f k8s/gpu-test-pod.yaml && kubectl logs -f gpu-smoke-test
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-smoke-test
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    accelerator: nvidia
+  tolerations:
+    - key: gpu
+      operator: Equal
+      value: "true"
+      effect: NoSchedule
+  containers:
+    - name: nvidia-smi
+      image: nvidia/cuda:12.4.1-base-ubuntu22.04
+      command: ["nvidia-smi"]
+      resources:
+        limits:
+          nvidia.com/gpu: 1
